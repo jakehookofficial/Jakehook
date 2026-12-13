@@ -6,10 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jakehook C++</title>
 
+<link rel="stylesheet"
+href="https://esm.sh/codemirror@6.0.1/style.css">
+
 <style>
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -19,12 +20,13 @@ body {
 }
 
 header {
-  height: 62px;
+  height: 60px;
   display: flex;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 16px;
   background: #111;
   border-bottom: 1px solid #292929;
+  gap: 15px;
 }
 
 .logo {
@@ -32,46 +34,72 @@ header {
   font-weight: bold;
 }
 
-.logo span {
-  color: #e33b48;
-}
+.logo span { color: #e33b48; }
 
 .layout {
   display: flex;
-  min-height: calc(100vh - 62px);
+  min-height: calc(100vh - 60px);
 }
 
 .sidebar {
-  width: 165px;
+  width: 190px;
   flex-shrink: 0;
-  padding: 20px 12px;
   background: #101010;
   border-right: 1px solid #292929;
+  padding: 15px 10px;
 }
 
-.sidebar p {
+.section-title {
   color: #777;
-  font-size: 11px;
+  font-size: 10px;
+  margin: 12px 5px;
+  letter-spacing: 1px;
 }
 
-.tab {
-  padding: 13px 10px;
+.file {
+  padding: 11px 9px;
+  font-size: 12px;
   color: #aaa;
-  font-size: 13px;
+  cursor: pointer;
   border-radius: 5px;
-  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+
+.file.active {
+  background: #291416;
+  color: #ff5965;
+}
+
+.file-actions {
+  display: flex;
+  gap: 5px;
+  margin: 10px 0;
+}
+
+button {
+  background: #d93643;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  padding: 10px;
+  font-weight: bold;
   cursor: pointer;
 }
 
-.tab.active {
-  background: #291416;
-  color: #ff5965;
+.small {
+  font-size: 11px;
+  padding: 8px;
+}
+
+.secondary {
+  background: #222;
+  border: 1px solid #444;
 }
 
 main {
   flex: 1;
   min-width: 0;
-  padding: 20px;
+  padding: 18px;
 }
 
 .subtitle {
@@ -87,58 +115,41 @@ main {
 }
 
 .editor-head {
-  padding: 13px;
+  padding: 12px;
   background: #151515;
+  border-bottom: 1px solid #303030;
   color: #aaa;
   font-size: 12px;
-  border-bottom: 1px solid #303030;
 }
 
 #editor {
   min-height: 340px;
-  font-size: 14px;
 }
 
 .cm-editor {
   min-height: 340px;
   background: #0c0c0c;
+  color: #eee;
 }
+
+.cm-editor.cm-focused { outline: none; }
 
 .cm-scroller {
   overflow: auto;
   font-family: monospace;
 }
 
-.cm-editor.cm-focused {
-  outline: none;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin-top: 15px;
-}
-
-button {
-  padding: 12px 18px;
-  background: #d93643;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-.secondary {
-  background: #222;
-  border: 1px solid #444;
 }
 
 .console {
   background: #101010;
   border: 1px solid #303030;
-  padding: 15px;
+  padding: 14px;
   margin-top: 20px;
   border-radius: 7px;
   color: #aaa;
@@ -147,9 +158,9 @@ button {
 }
 
 @media(max-width:600px) {
-  .sidebar { width: 100px; }
-  main { padding: 12px; }
-  .tab { font-size: 11px; }
+  .sidebar { width: 125px; }
+  main { padding: 10px; }
+  .file { font-size: 11px; }
 }
 </style>
 </head>
@@ -158,41 +169,52 @@ button {
 
 <header>
   <div class="logo">JAKE<span>HOOK</span></div>
+  <span style="color:#777;font-size:10px">C++ EDITION</span>
 </header>
 
 <div class="layout">
 
 <aside class="sidebar">
-  <p>WORKSPACE</p>
-  <div class="tab active">Editor</div>
-  <div class="tab">Projects</div>
-  <div class="tab">Console</div>
-  <div class="tab">Settings</div>
+
+  <div class="section-title">EXPLORER</div>
+
+  <div id="fileList"></div>
+
+  <div class="file-actions">
+    <button class="small" onclick="newFile()">+ FILE</button>
+    <button class="small secondary" onclick="deleteFile()">DELETE</button>
+  </div>
+
+  <div class="section-title">WORKSPACE</div>
+  <div class="file">Projects</div>
+  <div class="file">Settings</div>
+
 </aside>
 
 <main>
+
   <h2>C++ Editor</h2>
   <p class="subtitle">Jakehook Development Environment</p>
 
   <div class="editor">
-    <div class="editor-head">main.cpp</div>
+    <div class="editor-head" id="fileName">main.cpp</div>
     <div id="editor"></div>
   </div>
 
   <div class="actions">
-    <button onclick="saveCode()">Save Code</button>
-    <button class="secondary" onclick="restoreCode()">Restore Code</button>
+    <button onclick="saveFiles()">Save Project</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
 
   <div class="console" id="console">
-    Jakehook editor initialized.
+    Jakehook workspace initialized.
   </div>
-</main>
 
+</main>
 </div>
 
 <script type="module">
+
 import {EditorView, basicSetup}
   from "https://esm.sh/codemirror";
 
@@ -202,93 +224,146 @@ import {cpp}
 import {oneDark}
   from "https://esm.sh/@codemirror/theme-one-dark";
 
-const starterCode = `#include <iostream>
+let files = {
+  "main.cpp": `#include <iostream>
 
 int main() {
     std::cout << "Welcome to Jakehook!";
     return 0;
-}`;
-
-let editor;
-
-try {
-  const saved = localStorage.getItem("jakehook_code");
-
-  editor = new EditorView({
-    doc: saved || starterCode,
-    extensions: [
-      basicSetup,
-      cpp(),
-      oneDark,
-      EditorView.theme({
-        "&": {
-          backgroundColor: "#0c0c0c",
-          color: "#eee"
-        },
-        ".cm-gutters": {
-          backgroundColor: "#111",
-          borderRight: "1px solid #303030"
-        },
-        ".cm-activeLine": {
-          backgroundColor: "#191919"
-        },
-        ".cm-activeLineGutter": {
-          backgroundColor: "#191919"
-        },
-        "&.cm-focused .cm-cursor": {
-          borderLeftColor: "#ff5965"
-        }
-      })
-    ],
-    parent: document.getElementById("editor")
-  });
-
-  document.getElementById("console").textContent =
-    "Jakehook C++ editor ready.";
-} catch (error) {
-  document.getElementById("console").textContent =
-    "Editor loading error: " + error.message;
-}
-
-window.saveCode = function() {
-  if (!editor) return;
-
-  localStorage.setItem(
-    "jakehook_code",
-    editor.state.doc.toString()
-  );
-
-  document.getElementById("console").textContent =
-    "Code saved successfully.";
+}`
 };
 
-window.restoreCode = function() {
-  if (!editor) return;
+let currentFile = "main.cpp";
+let editor;
 
-  const saved = localStorage.getItem("jakehook_code");
+function output(message) {
+  document.getElementById("console").textContent = message;
+}
 
-  if (saved !== null) {
-    editor.dispatch({
-      changes: {
-        from: 0,
-        to: editor.state.doc.length,
-        insert: saved
-      }
-    });
+function renderFiles() {
+  const list = document.getElementById("fileList");
+  list.innerHTML = "";
 
-    document.getElementById("console").textContent =
-      "Saved code restored.";
-  } else {
-    document.getElementById("console").textContent =
-      "No saved code found.";
+  Object.keys(files).forEach(name => {
+    const item = document.createElement("div");
+    item.className = "file" +
+      (name === currentFile ? " active" : "");
+    item.textContent = "📄 " + name;
+
+    item.onclick = () => switchFile(name);
+    list.appendChild(item);
+  });
+}
+
+function switchFile(name) {
+  if (!editor || !files[name]) return;
+
+  files[currentFile] = editor.state.doc.toString();
+  currentFile = name;
+
+  editor.dispatch({
+    changes: {
+      from: 0,
+      to: editor.state.doc.length,
+      insert: files[name]
+    }
+  });
+
+  document.getElementById("fileName").textContent = name;
+  renderFiles();
+  output("Opened " + name);
+}
+
+window.newFile = function() {
+  const name = prompt("Enter a file name (example: player.cpp)");
+
+  if (!name) return;
+
+  if (!/^[a-zA-Z0-9_-]+\.(cpp|h|hpp)$/.test(name)) {
+    output("Use a .cpp, .h, or .hpp filename.");
+    return;
   }
+
+  if (files[name]) {
+    output("That file already exists.");
+    return;
+  }
+
+  files[name] = "";
+  switchFile(name);
+  output("Created " + name);
+};
+
+window.deleteFile = function() {
+  if (currentFile === "main.cpp") {
+    output("The main.cpp file cannot be deleted.");
+    return;
+  }
+
+  if (!confirm("Delete " + currentFile + "?")) return;
+
+  delete files[currentFile];
+  currentFile = "main.cpp";
+
+  editor.dispatch({
+    changes: {
+      from: 0,
+      to: editor.state.doc.length,
+      insert: files[currentFile]
+    }
+  });
+
+  document.getElementById("fileName").textContent = currentFile;
+  renderFiles();
+  output("File deleted.");
+};
+
+window.saveFiles = function() {
+  files[currentFile] = editor.state.doc.toString();
+
+  localStorage.setItem(
+    "jakehook_project",
+    JSON.stringify(files)
+  );
+
+  output("Project saved successfully.");
 };
 
 window.clearConsole = function() {
-  document.getElementById("console").textContent =
-    "Console cleared.";
+  output("Console cleared.");
 };
-</script>
 
+const saved = localStorage.getItem("jakehook_project");
+
+if (saved) {
+  try {
+    const parsed = JSON.parse(saved);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      parsed["main.cpp"] !== undefined &&
+      Object.values(parsed).every(v => typeof v === "string")
+    ) {
+      files = parsed;
+    }
+  } catch {
+    output("Could not restore saved project.");
+  }
+}
+
+if (!files["main.cpp"]) {
+  files["main.cpp"] = "";
+}
+
+editor = new EditorView({
+  doc: files[currentFile],
+  extensions: [basicSetup, cpp(), oneDark],
+  parent: document.getElementById("editor")
+});
+
+renderFiles();
+
+</script>
 </body>
 </html>
