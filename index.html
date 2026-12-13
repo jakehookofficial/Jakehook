@@ -3,36 +3,33 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jakehook C++</title>
 
 <style>
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
 body {
+  margin: 0;
   background: #090909;
   color: #eee;
   font-family: Arial, sans-serif;
 }
 
 header {
-  height: 60px;
-  background: #111;
-  border-bottom: 1px solid #292929;
+  height: 62px;
   display: flex;
   align-items: center;
   padding: 0 18px;
-  gap: 12px;
+  background: #111;
+  border-bottom: 1px solid #292929;
 }
 
 .logo {
   font-size: 21px;
   font-weight: bold;
-  color: white;
 }
 
 .logo span {
@@ -41,20 +38,20 @@ header {
 
 .layout {
   display: flex;
-  min-height: calc(100vh - 60px);
+  min-height: calc(100vh - 62px);
 }
 
 .sidebar {
-  width: 175px;
+  width: 165px;
+  flex-shrink: 0;
+  padding: 20px 12px;
   background: #101010;
   border-right: 1px solid #292929;
-  padding: 20px 12px;
 }
 
 .sidebar p {
   color: #777;
   font-size: 11px;
-  margin: 10px 8px 15px;
 }
 
 .tab {
@@ -62,7 +59,8 @@ header {
   color: #aaa;
   font-size: 13px;
   border-radius: 5px;
-  margin-bottom: 5px;
+  margin: 5px 0;
+  cursor: pointer;
 }
 
 .tab.active {
@@ -72,62 +70,64 @@ header {
 
 main {
   flex: 1;
-  padding: 20px;
   min-width: 0;
-}
-
-h2 {
-  font-size: 20px;
-  margin-bottom: 8px;
+  padding: 20px;
 }
 
 .subtitle {
   color: #777;
   font-size: 12px;
-  margin-bottom: 22px;
 }
 
 .editor {
-  background: #101010;
+  margin-top: 20px;
   border: 1px solid #303030;
   border-radius: 7px;
   overflow: hidden;
 }
 
 .editor-head {
-  padding: 12px;
-  border-bottom: 1px solid #303030;
+  padding: 13px;
+  background: #151515;
   color: #aaa;
   font-size: 12px;
+  border-bottom: 1px solid #303030;
 }
 
-textarea {
-  width: 100%;
-  height: 300px;
-  resize: vertical;
+#editor {
+  min-height: 340px;
+  font-size: 14px;
+}
+
+.cm-editor {
+  min-height: 340px;
   background: #0c0c0c;
-  color: #eee;
-  border: none;
-  outline: none;
-  padding: 18px;
+}
+
+.cm-scroller {
+  overflow: auto;
   font-family: monospace;
-  font-size: 13px;
-  line-height: 1.7;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
 }
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 15px;
 }
 
 button {
+  padding: 12px 18px;
   background: #d93643;
   color: white;
   border: none;
-  padding: 12px 20px;
   border-radius: 5px;
   font-weight: bold;
+  cursor: pointer;
 }
 
 .secondary {
@@ -138,20 +138,18 @@ button {
 .console {
   background: #101010;
   border: 1px solid #303030;
-  border-radius: 7px;
   padding: 15px;
   margin-top: 20px;
-  color: #888;
+  border-radius: 7px;
+  color: #aaa;
   font: 12px monospace;
-  min-height: 65px;
   overflow-wrap: anywhere;
 }
 
 @media(max-width:600px) {
-  .sidebar { width: 105px; }
+  .sidebar { width: 100px; }
   main { padding: 12px; }
   .tab { font-size: 11px; }
-  textarea { height: 250px; }
 }
 </style>
 </head>
@@ -160,7 +158,6 @@ button {
 
 <header>
   <div class="logo">JAKE<span>HOOK</span></div>
-  <span style="color:#777;font-size:11px">C++ EDITION</span>
 </header>
 
 <div class="layout">
@@ -179,38 +176,118 @@ button {
 
   <div class="editor">
     <div class="editor-head">main.cpp</div>
-    <textarea id="code" spellcheck="false">#include <iostream>
-
-int main() {
-    std::cout << "Welcome to Jakehook!";
-    return 0;
-}</textarea>
+    <div id="editor"></div>
   </div>
 
   <div class="actions">
     <button onclick="saveCode()">Save Code</button>
+    <button class="secondary" onclick="restoreCode()">Restore Code</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
 
   <div class="console" id="console">
-    Jakehook console initialized.
+    Jakehook editor initialized.
   </div>
 </main>
 
 </div>
 
-<script>
-function saveCode() {
-  const code = document.getElementById("code").value;
-  localStorage.setItem("jakehook_code", code);
+<script type="module">
+import {EditorView, basicSetup}
+  from "https://esm.sh/codemirror";
+
+import {cpp}
+  from "https://esm.sh/@codemirror/lang-cpp";
+
+import {oneDark}
+  from "https://esm.sh/@codemirror/theme-one-dark";
+
+const starterCode = `#include <iostream>
+
+int main() {
+    std::cout << "Welcome to Jakehook!";
+    return 0;
+}`;
+
+let editor;
+
+try {
+  const saved = localStorage.getItem("jakehook_code");
+
+  editor = new EditorView({
+    doc: saved || starterCode,
+    extensions: [
+      basicSetup,
+      cpp(),
+      oneDark,
+      EditorView.theme({
+        "&": {
+          backgroundColor: "#0c0c0c",
+          color: "#eee"
+        },
+        ".cm-gutters": {
+          backgroundColor: "#111",
+          borderRight: "1px solid #303030"
+        },
+        ".cm-activeLine": {
+          backgroundColor: "#191919"
+        },
+        ".cm-activeLineGutter": {
+          backgroundColor: "#191919"
+        },
+        "&.cm-focused .cm-cursor": {
+          borderLeftColor: "#ff5965"
+        }
+      })
+    ],
+    parent: document.getElementById("editor")
+  });
+
   document.getElementById("console").textContent =
-    "Code saved in this browser session.";
+    "Jakehook C++ editor ready.";
+} catch (error) {
+  document.getElementById("console").textContent =
+    "Editor loading error: " + error.message;
 }
 
-function clearConsole() {
+window.saveCode = function() {
+  if (!editor) return;
+
+  localStorage.setItem(
+    "jakehook_code",
+    editor.state.doc.toString()
+  );
+
+  document.getElementById("console").textContent =
+    "Code saved successfully.";
+};
+
+window.restoreCode = function() {
+  if (!editor) return;
+
+  const saved = localStorage.getItem("jakehook_code");
+
+  if (saved !== null) {
+    editor.dispatch({
+      changes: {
+        from: 0,
+        to: editor.state.doc.length,
+        insert: saved
+      }
+    });
+
+    document.getElementById("console").textContent =
+      "Saved code restored.";
+  } else {
+    document.getElementById("console").textContent =
+      "No saved code found.";
+  }
+};
+
+window.clearConsole = function() {
   document.getElementById("console").textContent =
     "Console cleared.";
-}
+};
 </script>
 
 </body>
