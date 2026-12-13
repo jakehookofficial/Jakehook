@@ -1,0 +1,217 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jakehook C++</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #090909;
+  color: #eee;
+  font-family: Arial, sans-serif;
+}
+
+header {
+  height: 60px;
+  background: #111;
+  border-bottom: 1px solid #292929;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  gap: 12px;
+}
+
+.logo {
+  font-size: 21px;
+  font-weight: bold;
+  color: white;
+}
+
+.logo span {
+  color: #e33b48;
+}
+
+.layout {
+  display: flex;
+  min-height: calc(100vh - 60px);
+}
+
+.sidebar {
+  width: 175px;
+  background: #101010;
+  border-right: 1px solid #292929;
+  padding: 20px 12px;
+}
+
+.sidebar p {
+  color: #777;
+  font-size: 11px;
+  margin: 10px 8px 15px;
+}
+
+.tab {
+  padding: 13px 10px;
+  color: #aaa;
+  font-size: 13px;
+  border-radius: 5px;
+  margin-bottom: 5px;
+}
+
+.tab.active {
+  background: #291416;
+  color: #ff5965;
+}
+
+main {
+  flex: 1;
+  padding: 20px;
+  min-width: 0;
+}
+
+h2 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  color: #777;
+  font-size: 12px;
+  margin-bottom: 22px;
+}
+
+.editor {
+  background: #101010;
+  border: 1px solid #303030;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.editor-head {
+  padding: 12px;
+  border-bottom: 1px solid #303030;
+  color: #aaa;
+  font-size: 12px;
+}
+
+textarea {
+  width: 100%;
+  height: 300px;
+  resize: vertical;
+  background: #0c0c0c;
+  color: #eee;
+  border: none;
+  outline: none;
+  padding: 18px;
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+button {
+  background: #d93643;
+  color: white;
+  border: none;
+  padding: 12px 20px;
+  border-radius: 5px;
+  font-weight: bold;
+}
+
+.secondary {
+  background: #222;
+  border: 1px solid #444;
+}
+
+.console {
+  background: #101010;
+  border: 1px solid #303030;
+  border-radius: 7px;
+  padding: 15px;
+  margin-top: 20px;
+  color: #888;
+  font: 12px monospace;
+  min-height: 65px;
+  overflow-wrap: anywhere;
+}
+
+@media(max-width:600px) {
+  .sidebar { width: 105px; }
+  main { padding: 12px; }
+  .tab { font-size: 11px; }
+  textarea { height: 250px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">JAKE<span>HOOK</span></div>
+  <span style="color:#777;font-size:11px">C++ EDITION</span>
+</header>
+
+<div class="layout">
+
+<aside class="sidebar">
+  <p>WORKSPACE</p>
+  <div class="tab active">Editor</div>
+  <div class="tab">Projects</div>
+  <div class="tab">Console</div>
+  <div class="tab">Settings</div>
+</aside>
+
+<main>
+  <h2>C++ Editor</h2>
+  <p class="subtitle">Jakehook Development Environment</p>
+
+  <div class="editor">
+    <div class="editor-head">main.cpp</div>
+    <textarea id="code" spellcheck="false">#include <iostream>
+
+int main() {
+    std::cout << "Welcome to Jakehook!";
+    return 0;
+}</textarea>
+  </div>
+
+  <div class="actions">
+    <button onclick="saveCode()">Save Code</button>
+    <button class="secondary" onclick="clearConsole()">Clear Console</button>
+  </div>
+
+  <div class="console" id="console">
+    Jakehook console initialized.
+  </div>
+</main>
+
+</div>
+
+<script>
+function saveCode() {
+  const code = document.getElementById("code").value;
+  localStorage.setItem("jakehook_code", code);
+  document.getElementById("console").textContent =
+    "Code saved in this browser session.";
+}
+
+function clearConsole() {
+  document.getElementById("console").textContent =
+    "Console cleared.";
+}
+</script>
+
+</body>
+</html>
