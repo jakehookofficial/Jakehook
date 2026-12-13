@@ -256,7 +256,7 @@ function renderFiles() {
 }
 
 function switchFile(name) {
-  if (!editor || !files[name]) return;
+if (!editor || files[name] === undefined) return;
 
   files[currentFile] = editor.state.doc.toString();
   currentFile = name;
