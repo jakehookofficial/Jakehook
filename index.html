@@ -522,7 +522,7 @@ function output(message) {
 
 function renderGuiPreview(stdout) {
   const canvas = document.getElementById("guiCanvas");
-  const commands = String(stdout || "").split(/\\r?\\n/)
+  const commands = String(stdout || "").split(/\r?\n/)
     .map(line => line.trim())
     .filter(line => line.startsWith("JH_GUI|"));
   canvas.replaceChildren();
