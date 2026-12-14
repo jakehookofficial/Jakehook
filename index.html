@@ -316,6 +316,50 @@ button:disabled { opacity: .55; cursor: wait; }
   overflow-wrap: anywhere;
 }
 
+
+.gui-preview {
+  margin-top: 16px;
+  padding: 14px;
+  background: #080808;
+  border: 1px solid #292929;
+  border-radius: 7px;
+}
+.gui-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #aaa;
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin-bottom: 12px;
+}
+.gui-preview-head span { color: #666; letter-spacing: 0; }
+#guiCanvas {
+  min-height: 170px;
+  padding: 16px;
+  border: 1px solid #292929;
+  border-radius: 6px;
+  background: #101010;
+  color: #eee;
+  overflow-wrap: anywhere;
+}
+#guiCanvas .gui-title { font-size: 21px; font-weight: 800; margin: 2px 0 12px; }
+#guiCanvas .gui-text { color: #c4c4c4; font-size: 13px; line-height: 1.6; margin: 8px 0; white-space: pre-wrap; }
+#guiCanvas .gui-button {
+  display: inline-block;
+  margin: 8px 7px 4px 0;
+  padding: 10px 16px;
+  border: 1px solid #d93643;
+  border-radius: 5px;
+  background: #d93643;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+#guiCanvas .gui-status { color: #ff6974; font-size: 11px; margin-top: 12px; }
+#guiCanvas .gui-empty { color: #777; font-size: 12px; line-height: 1.6; }
+
 @media(max-width:600px) {
   main { padding: 12px; }
   main h2 { margin-top: 12px; }
@@ -372,8 +416,19 @@ button:disabled { opacity: .55; cursor: wait; }
     <button id="compileButton" onclick="compileProject()">Compile C++</button>
     <button id="runButton" onclick="runProject()">Run C++</button>
     <button class="secondary" onclick="loadGameExample()">Load Game Example</button>
+    <button class="secondary" onclick="loadGuiExample()">Load GUI Example</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
+
+  <section class="gui-preview">
+    <div class="gui-preview-head">
+      <strong>GUI PREVIEW</strong>
+      <span>in-browser · JH UI</span>
+    </div>
+    <div id="guiCanvas" aria-live="polite">
+      <div class="gui-empty">Your interface will appear here after you run a C++ program that outputs JH GUI commands. Tap “Load GUI Example” to try it.</div>
+    </div>
+  </section>
   <section class="run-panel">
     <div class="run-panel-head">
       <strong>PROGRAM INPUT</strong>
@@ -406,6 +461,75 @@ let editor;
 function output(message) {
   document.getElementById("console").textContent = message;
 }
+
+
+function renderGuiPreview(stdout) {
+  const canvas = document.getElementById("guiCanvas");
+  const commands = String(stdout || "").split(/\r?\n/)
+    .filter(line => line.startsWith("JH_GUI|"));
+  canvas.replaceChildren();
+  if (!commands.length) {
+    const empty = document.createElement("div");
+    empty.className = "gui-empty";
+    empty.textContent = "No JH GUI commands found. Use the GUI example or print commands beginning with JH_GUI| from your C++ program.";
+    canvas.appendChild(empty);
+    return;
+  }
+  let status = null;
+  commands.forEach(line => {
+    const parts = line.split("|");
+    const type = (parts[1] || "").toLowerCase();
+    const value = parts.slice(2).join("|");
+    if (type === "title" || type === "text") {
+      const element = document.createElement(type === "title" ? "div" : "p");
+      element.className = type === "title" ? "gui-title" : "gui-text";
+      element.textContent = value;
+      canvas.appendChild(element);
+    } else if (type === "button") {
+      const button = document.createElement("button");
+      button.className = "gui-button";
+      button.type = "button";
+      button.textContent = value || "Button";
+      button.addEventListener("click", () => {
+        if (status) status.textContent = "Preview interaction: " + button.textContent + " clicked. (This is a visual preview, not a C++ callback.)";
+      });
+      canvas.appendChild(button);
+    } else if (type === "separator") {
+      const lineElement = document.createElement("hr");
+      lineElement.style.border = "0";
+      lineElement.style.borderTop = "1px solid #383838";
+      lineElement.style.margin = "12px 0";
+      canvas.appendChild(lineElement);
+    }
+  });
+  status = document.createElement("div");
+  status.className = "gui-status";
+  status.textContent = "Preview rendered from your C++ program output.";
+  canvas.appendChild(status);
+}
+
+window.loadGuiExample = function() {
+  const example = [
+    "#include <iostream>",
+    "",
+    "int main() {",
+    "    std::cout << \"JH_GUI|title|JAKEHOOK CONTROL PANEL\\n\";",
+    "    std::cout << \"JH_GUI|text|Welcome to your first C++ interface preview.\\n\";",
+    "    std::cout << \"JH_GUI|separator|\\n\";",
+    "    std::cout << \"JH_GUI|text|Choose an option below:\\n\";",
+    "    std::cout << \"JH_GUI|button|Start Project\\n\";",
+    "    std::cout << \"JH_GUI|button|Settings\\n\";",
+    "    return 0;",
+    "}"
+  ].join("\n");
+  files["main.cpp"] = example;
+  currentFile = "main.cpp";
+  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: example}});
+  document.getElementById("fileName").textContent = currentFile;
+  renderFiles();
+  saveFiles();
+  output("Loaded the C++ GUI preview example. Tap Run C++ to render it below.");
+};
 
 window.toggleExplorer = function() {
   const open = document.body.classList.toggle("explorer-open");
@@ -585,6 +709,7 @@ window.saveFiles = function() {
 
 window.clearConsole = function() {
   output("Console cleared.");
+  renderGuiPreview("");
 };
 
 window.loadGameExample = function() {
@@ -712,6 +837,7 @@ window.runProject = async function() {
     const sections = ["Status: " + (result.status.description || "Finished")];
     if (result.compile_output) sections.push("COMPILER OUTPUT:\n" + result.compile_output);
     if (result.stdout) sections.push("PROGRAM OUTPUT:\n" + result.stdout);
+    renderGuiPreview(result.stdout || "");
     if (result.stderr) sections.push("ERROR OUTPUT:\n" + result.stderr);
     if (result.message) sections.push("MESSAGE:\n" + result.message);
     if (!result.stdout && !result.stderr && !result.compile_output && !result.message) {
