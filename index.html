@@ -774,23 +774,22 @@ window.runProject = async function() {
 
     output("Preparing " + (projectFiles.length + 1) + " project file(s) for compilation...");
     const projectMap = Object.fromEntries(projectFiles);
-    // This runner accepts one translation unit, so place project headers before
-    // the entry file and append implementation files after it. Remove only
-    // quoted project-local includes; keep standard-library includes intact.
+    // This runner accepts one translation unit. Put declarations first,
+    // then the entry point, then implementation files.
     const stripLocalIncludes = content => content.replace(
-      /^[ \\t]*#[ \\t]*include[ \\t]*"[^"]+"[^\\r\\n]*(?:\\r?\\n|$)/gm,
+      /^[ \t]*#[ \t]*include[ \t]*"[^"]+"[^\r\n]*(?:\r?\n|$)/gm,
       ""
     );
     const headerSources = Object.entries(projectMap)
-      .filter(([name]) => /\\.(h|hpp)$/i.test(name))
-      .map(([name, content]) => "\\n\\n// ---- " + name + " ----\\n" + stripLocalIncludes(content))
+      .filter(([name]) => /\.(h|hpp)$/i.test(name))
+      .map(([name, content]) => "\n\n// ---- " + name + " ----\n" + stripLocalIncludes(content))
       .join("");
     const mainSource = stripLocalIncludes(source);
     const extraSources = Object.entries(projectMap)
-      .filter(([name]) => /\\.cpp$/i.test(name))
-      .map(([name, content]) => "\\n\\n// ---- " + name + " ----\\n" + stripLocalIncludes(content))
+      .filter(([name]) => /\.cpp$/i.test(name))
+      .map(([name, content]) => "\n\n// ---- " + name + " ----\n" + stripLocalIncludes(content))
       .join("");
-    const combinedSource = headerSources + "\\n\\n// ---- main.cpp ----\\n" + mainSource + extraSources;
+    const combinedSource = headerSources + "\n\n// ---- main.cpp ----\n" + mainSource + extraSources;
     if (combinedSource.length > 60000) { output("Combined project exceeds the 60,000 character limit."); return; }
     output("Submitting the complete project to the isolated runner...");
     const submitResponse = await fetch(base + "/submissions?base64_encoded=false&wait=false", {
