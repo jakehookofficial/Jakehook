@@ -584,10 +584,14 @@ function renderFiles() {
 }
 
 function validProjectPath(path, isFolder = false) {
-  const value = isFolder ? path : path;
-  const parts = value.split("/");
-  return parts.length > 0 && parts.every(part => /^[a-zA-Z0-9_-]+$/.test(part)) &&
-    (isFolder || /\.(cpp|h|hpp)$/i.test(parts[parts.length - 1]));
+  if (typeof path !== "string" || !path.trim() || path.startsWith("/") || path.includes("\\\\")) return false;
+  const parts = path.split("/");
+  if (!parts.length || parts.some(part => !part || part === "." || part === "..")) return false;
+  if (isFolder) return parts.every(part => /^[a-zA-Z0-9_-]+$/.test(part));
+  const filename = parts[parts.length - 1];
+  const stem = filename.replace(/\.(cpp|h|hpp)$/i, "");
+  return parts.slice(0, -1).every(part => /^[a-zA-Z0-9_-]+$/.test(part)) &&
+    /^[a-zA-Z0-9_-]+$/.test(stem) && /\.(cpp|h|hpp)$/i.test(filename);
 }
 
 function switchFile(name) {
