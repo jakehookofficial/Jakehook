@@ -403,6 +403,18 @@ button:disabled { opacity: .55; cursor: wait; }
 #guiCanvas .gui-slider output { color: var(--gui-accent); font-weight: 700; }
 #guiCanvas .gui-separator { border: 0; border-top: 1px solid #383838; margin: 12px 0; }
 
+#guiCanvas .gui-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; border-bottom:1px solid #333; padding-bottom:10px; }
+#guiCanvas .gui-tab { background:#171717; border:1px solid #383838; color:#999; padding:9px 11px; border-radius:5px; font-size:10px; letter-spacing:.5px; }
+#guiCanvas .gui-tab.active { color:#fff; border-color:#b52e3a; background:#2a1013; }
+#guiCanvas .gui-row { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:34px; color:#ddd; font-size:12px; }
+#guiCanvas .gui-switch { width:40px; height:22px; border:1px solid #444; border-radius:20px; background:#292929; padding:2px; }
+#guiCanvas .gui-switch::after { content:""; display:block; width:16px; height:16px; border-radius:50%; background:#ddd; }
+#guiCanvas .gui-color { width:34px; height:24px; padding:2px; background:#111; border:1px solid #444; border-radius:4px; }
+#guiCanvas .gui-preview-model { min-height:180px; display:grid; place-items:center; border:1px solid #333; border-radius:7px; background:radial-gradient(ellipse at center,#242424 0%,#0a0a0a 70%); margin-top:10px; }
+#guiCanvas .gui-avatar { width:70px; height:145px; position:relative; animation:gui-turn 8s linear infinite; transform-style:preserve-3d; }
+#guiCanvas .gui-avatar::before { content:""; position:absolute; width:38px; height:38px; border-radius:50%; background:linear-gradient(90deg,#777,#ddd,#555); left:16px; top:0; box-shadow:0 0 18px #d9364344; }
+#guiCanvas .gui-avatar::after { content:""; position:absolute; width:64px; height:78px; left:3px; top:43px; border-radius:12px 12px 8px 8px; background:linear-gradient(90deg,#262626,#777,#292929); box-shadow:0 62px 0 -17px #555; }
+@keyframes gui-turn { from { transform:rotateY(0deg); } to { transform:rotateY(360deg); } }
 #guiCanvas .gui-empty { color: #777; font-size: 12px; line-height: 1.6; }
 
 @media(max-width:600px) {
@@ -510,7 +522,7 @@ function output(message) {
 
 function renderGuiPreview(stdout) {
   const canvas = document.getElementById("guiCanvas");
-  const commands = String(stdout || "").split(/\r?\n/)
+  const commands = String(stdout || "").split(/\\r?\\n/)
     .map(line => line.trim())
     .filter(line => line.startsWith("JH_GUI|"));
   canvas.replaceChildren();
@@ -522,90 +534,155 @@ function renderGuiPreview(stdout) {
     return;
   }
 
-  let status = null;
-  let accent = "#d93643";
-  const panelStack = [canvas];
-  const add = element => panelStack[panelStack.length - 1].appendChild(element);
-  const setStatus = message => { if (status) status.textContent = message; };
-
+  const prelude = [];
+  const tabs = [];
+  let current = null;
   commands.forEach(line => {
     const parts = line.split("|");
     const type = (parts[1] || "").toLowerCase();
-    const value = parts.slice(2).join("|");
-
-    if (type === "accent") {
-      if (/^#[0-9a-fA-F]{6}$/.test(value.trim())) {
-        accent = value.trim();
-        canvas.style.setProperty("--gui-accent", accent);
-      }
-    } else if (type === "panel") {
-      const panel = document.createElement("section");
-      panel.className = "gui-panel";
-      if (value) {
-        const heading = document.createElement("div");
-        heading.className = "gui-panel-title";
-        heading.textContent = value;
-        panel.appendChild(heading);
-      }
-      add(panel);
-      panelStack.push(panel);
-    } else if (type === "endpanel") {
-      if (panelStack.length > 1) panelStack.pop();
-    } else if (type === "title" || type === "text") {
-      const element = document.createElement(type === "title" ? "div" : "p");
-      element.className = type === "title" ? "gui-title" : "gui-text";
-      element.textContent = value;
-      add(element);
-    } else if (type === "button") {
-      const button = document.createElement("button");
-      button.className = "gui-button";
-      button.type = "button";
-      button.textContent = value || "Button";
-      button.style.setProperty("--gui-accent", accent);
-      button.addEventListener("click", () => setStatus("Preview: " + button.textContent + " clicked. This does not call back into C++."));
-      add(button);
-    } else if (type === "input") {
-      const input = document.createElement("input");
-      input.className = "gui-input";
-      input.type = "text";
-      input.maxLength = 120;
-      input.placeholder = value || "Enter text...";
-      input.setAttribute("aria-label", value || "Text input");
-      input.addEventListener("input", () => setStatus("Input preview: " + input.value.length + " character(s)."));
-      add(input);
-    } else if (type === "slider") {
-      const labelText = parts[2] || "Value";
-      const min = Number(parts[3]);
-      const max = Number(parts[4]);
-      const initial = Number(parts[5]);
-      if (![min, max, initial].every(Number.isFinite) || max <= min) return;
-      const wrap = document.createElement("label");
-      wrap.className = "gui-slider";
-      const caption = document.createElement("span");
-      const range = document.createElement("input");
-      const valueLabel = document.createElement("output");
-      range.type = "range";
-      range.min = String(min);
-      range.max = String(max);
-      range.value = String(Math.min(max, Math.max(min, initial)));
-      caption.textContent = labelText;
-      valueLabel.textContent = range.value;
-      range.addEventListener("input", () => {
-        valueLabel.textContent = range.value;
-        setStatus(labelText + ": " + range.value);
-      });
-      wrap.append(caption, range, valueLabel);
-      add(wrap);
-    } else if (type === "separator") {
-      const rule = document.createElement("hr");
-      rule.className = "gui-separator";
-      add(rule);
+    if (type === "tab") {
+      current = {name: parts.slice(2).join("|") || "TAB", commands: []};
+      tabs.push(current);
+    } else if (type === "endtab") {
+      current = null;
+    } else {
+      (current ? current.commands : prelude).push(line);
     }
   });
 
-  status = document.createElement("div");
+  let accent = "#d93643";
+  const tabButtons = document.createElement("div");
+  tabButtons.className = "gui-tabs";
+  const tabBodies = [];
+  const setStatus = message => { status.textContent = message; };
+  const status = document.createElement("div");
   status.className = "gui-status";
-  status.textContent = "Interactive visual preview rendered. Controls are preview-only.";
+
+  function renderCommands(list, root) {
+    const stack = [root];
+    const add = element => stack[stack.length - 1].appendChild(element);
+    list.forEach(line => {
+      const parts = line.split("|");
+      const type = (parts[1] || "").toLowerCase();
+      const value = parts.slice(2).join("|");
+      if (type === "accent") {
+        if (/^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+          accent = value.trim();
+          canvas.style.setProperty("--gui-accent", accent);
+        }
+      } else if (type === "panel") {
+        const panel = document.createElement("section");
+        panel.className = "gui-panel";
+        if (value) {
+          const heading = document.createElement("div");
+          heading.className = "gui-panel-title";
+          heading.textContent = value;
+          panel.appendChild(heading);
+        }
+        add(panel);
+        stack.push(panel);
+      } else if (type === "endpanel") {
+        if (stack.length > 1) stack.pop();
+      } else if (type === "title" || type === "text") {
+        const element = document.createElement(type === "title" ? "div" : "p");
+        element.className = type === "title" ? "gui-title" : "gui-text";
+        element.textContent = value;
+        add(element);
+      } else if (type === "button") {
+        const button = document.createElement("button");
+        button.className = "gui-button";
+        button.type = "button";
+        button.textContent = value || "Button";
+        button.addEventListener("click", () => setStatus("Preview only: " + button.textContent + " selected. No game or external program is affected."));
+        add(button);
+      } else if (type === "toggle") {
+        const row = document.createElement("div");
+        row.className = "gui-row";
+        const label = document.createElement("span");
+        label.textContent = parts[2] || "Option";
+        const visual = document.createElement("span");
+        visual.className = "gui-switch";
+        visual.setAttribute("aria-hidden", "true");
+        row.append(label, visual);
+        row.addEventListener("click", () => setStatus("Display-only control: " + label.textContent + "."));
+        add(row);
+      } else if (type === "color") {
+        const row = document.createElement("label");
+        row.className = "gui-row";
+        const label = document.createElement("span");
+        label.textContent = parts[2] || "Color";
+        const picker = document.createElement("input");
+        picker.className = "gui-color";
+        picker.type = "color";
+        picker.value = /^#[0-9a-fA-F]{6}$/.test(parts[3] || "") ? parts[3] : accent;
+        picker.addEventListener("input", () => setStatus("Preview color changed to " + picker.value + "."));
+        row.append(label, picker);
+        add(row);
+      } else if (type === "input") {
+        const input = document.createElement("input");
+        input.className = "gui-input";
+        input.type = "text";
+        input.maxLength = 120;
+        input.placeholder = value || "Enter text...";
+        input.setAttribute("aria-label", value || "Text input");
+        input.addEventListener("input", () => setStatus("Display-only input: " + input.value.length + " character(s)."));
+        add(input);
+      } else if (type === "slider") {
+        const labelText = parts[2] || "Value";
+        const min = Number(parts[3]), max = Number(parts[4]), initial = Number(parts[5]);
+        if (![min, max, initial].every(Number.isFinite) || max <= min) return;
+        const wrap = document.createElement("label");
+        wrap.className = "gui-slider";
+        const caption = document.createElement("span");
+        const range = document.createElement("input");
+        const valueLabel = document.createElement("output");
+        range.type = "range"; range.min = String(min); range.max = String(max);
+        range.value = String(Math.min(max, Math.max(min, initial)));
+        caption.textContent = labelText; valueLabel.textContent = range.value;
+        range.addEventListener("input", () => {
+          valueLabel.textContent = range.value;
+          setStatus("Preview slider: " + labelText + " = " + range.value + ".");
+        });
+        wrap.append(caption, range, valueLabel);
+        add(wrap);
+      } else if (type === "preview") {
+        const box = document.createElement("div");
+        box.className = "gui-preview-model";
+        const avatar = document.createElement("div");
+        avatar.className = "gui-avatar";
+        box.appendChild(avatar);
+        add(box);
+      } else if (type === "separator") {
+        const rule = document.createElement("hr");
+        rule.className = "gui-separator";
+        add(rule);
+      }
+    });
+  }
+
+  if (prelude.length) renderCommands(prelude, canvas);
+  if (tabs.length) {
+    tabs.forEach((tab, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "gui-tab" + (index === 0 ? " active" : "");
+      button.textContent = tab.name;
+      const body = document.createElement("section");
+      body.hidden = index !== 0;
+      renderCommands(tab.commands, body);
+      button.addEventListener("click", () => {
+        tabButtons.querySelectorAll(".gui-tab").forEach(item => item.classList.remove("active"));
+        tabBodies.forEach((item, i) => item.hidden = i !== index);
+        button.classList.add("active");
+        setStatus("Showing " + tab.name + " visual preview.");
+      });
+      tabButtons.appendChild(button);
+      tabBodies.push(body);
+    });
+    canvas.appendChild(tabButtons);
+    tabBodies.forEach(body => canvas.appendChild(body));
+  }
+  status.textContent = "Visual preview rendered. All menu controls are display-only.";
   canvas.appendChild(status);
 }
 window.loadGuiExample = function() {
@@ -613,29 +690,80 @@ window.loadGuiExample = function() {
     "#include <iostream>",
     "",
     "int main() {",
-    "    std::cout << \"JH_GUI|accent|#e33b4a\\n\";",
-    "    std::cout << \"JH_GUI|title|JAKEHOOK CONTROL PANEL\\n\";",
-    "    std::cout << \"JH_GUI|text|A richer interface preview built from C++ output.\\n\";",
-    "    std::cout << \"JH_GUI|panel|PLAYER SETTINGS\\n\";",
-    "    std::cout << \"JH_GUI|text|Display name\\n\";",
-    "    std::cout << \"JH_GUI|input|Enter your display name...\\n\";",
-    "    std::cout << \"JH_GUI|slider|Volume|0|100|65\\n\";",
-    "    std::cout << \"JH_GUI|button|Apply Settings\\n\";",
-    "    std::cout << \"JH_GUI|endpanel|\\n\";",
-    "    std::cout << \"JH_GUI|panel|QUICK ACTIONS\\n\";",
-    "    std::cout << \"JH_GUI|button|Start Project\\n\";",
-    "    std::cout << \"JH_GUI|button|Open Settings\\n\";",
-    "    std::cout << \"JH_GUI|endpanel|\\n\";",
+    "    using std::cout;",
+    "    cout << \"JH_GUI|accent|#d90018\\\\n\";",
+    "    cout << \"JH_GUI|title|JAKEHOOK\\\\n\";",
+    "    cout << \"JH_GUI|text|Visual menu preview · display-only interface\\\\n\";",
+    "    cout << \"JH_GUI|tab|AIMBOT\\\\n\";",
+    "    cout << \"JH_GUI|panel|GLOBALS\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Aimbot\\\\n\";",
+    "    cout << \"JH_GUI|slider|Smoothness|0|100|50\\\\n\";",
+    "    cout << \"JH_GUI|toggle|FOV circle\\\\n\";",
+    "    cout << \"JH_GUI|slider|FOV size|10|500|120\\\\n\";",
+    "    cout << \"JH_GUI|color|FOV color|#ff2929\\\\n\";",
+    "    cout << \"JH_GUI|separator|\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Visual Check\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Team Check\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|endtab|\\\\n\";",
+    "    cout << \"JH_GUI|tab|TRIGGER-BOT\\\\n\";",
+    "    cout << \"JH_GUI|panel|GLOBALS\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Triggerbot Activation\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Activation Delay\\\\n\";",
+    "    cout << \"JH_GUI|slider|Delay (ms)|0|500|100\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|endtab|\\\\n\";",
+    "    cout << \"JH_GUI|tab|ESP\\\\n\";",
+    "    cout << \"JH_GUI|panel|GLOBALS\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Enable ESP\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Box\\\\n\";",
+    "    cout << \"JH_GUI|color|Box color|#ff2929\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Tracers\\\\n\";",
+    "    cout << \"JH_GUI|color|Tracers color|#ffffff\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Skeleton\\\\n\";",
+    "    cout << \"JH_GUI|color|Skeleton color|#ff8989\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Meters\\\\n\";",
+    "    cout << \"JH_GUI|color|Meters color|#ffd13b\\\\n\";",
+    "    cout << \"JH_GUI|toggle|Health\\\\n\";",
+    "    cout << \"JH_GUI|color|Health color|#3dff7a\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|text|ROTATING MODEL PREVIEW\\\\n\";",
+    "    cout << \"JH_GUI|preview|\\\\n\";",
+    "    cout << \"JH_GUI|endtab|\\\\n\";",
+    "    cout << \"JH_GUI|tab|FPS\\\\n\";",
+    "    cout << \"JH_GUI|panel|GLOBALS\\\\n\";",
+    "    cout << \"JH_GUI|toggle|No textures\\\\n\";",
+    "    cout << \"JH_GUI|toggle|FPS gray sky\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|endtab|\\\\n\";",
+    "    cout << \"JH_GUI|tab|SETTINGS\\\\n\";",
+    "    cout << \"JH_GUI|panel|CONFIGS\\\\n\";",
+    "    cout << \"JH_GUI|input|Config name\\\\n\";",
+    "    cout << \"JH_GUI|button|Create\\\\n\";",
+    "    cout << \"JH_GUI|text|No configs yet\\\\n\";",
+    "    cout << \"JH_GUI|button|Save\\\\n\";",
+    "    cout << \"JH_GUI|button|Load\\\\n\";",
+    "    cout << \"JH_GUI|button|Delete\\\\n\";",
+    "    cout << \"JH_GUI|button|Autoload\\\\n\";",
+    "    cout << \"JH_GUI|text|Loads on startup: none\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|panel|LINKS\\\\n\";",
+    "    cout << \"JH_GUI|button|Discord\\\\n\";",
+    "    cout << \"JH_GUI|button|YouTube\\\\n\";",
+    "    cout << \"JH_GUI|button|TikTok\\\\n\";",
+    "    cout << \"JH_GUI|button|Instagram\\\\n\";",
+    "    cout << \"JH_GUI|endpanel|\\\\n\";",
+    "    cout << \"JH_GUI|endtab|\\\\n\";",
     "    return 0;",
     "}"
-  ].join("\n");
+  ].join("\\n");
   files["main.cpp"] = example;
   currentFile = "main.cpp";
   editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: example}});
   document.getElementById("fileName").textContent = currentFile;
   renderFiles();
   saveFiles();
-  output("Loaded the expanded GUI preview example. Tap Run C++ to render the panels and controls.");
+  output("Loaded the Jakehook menu visual recreation. Tap Run C++ to render all five tabs in GUI Preview. Controls are display-only.");
 };
 
 window.toggleExplorer = function() {
