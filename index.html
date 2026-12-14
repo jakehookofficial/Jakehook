@@ -350,6 +350,7 @@ button:disabled { opacity: .55; cursor: wait; }
     <button onclick="saveFiles()">Save Project</button>
     <button id="compileButton" onclick="compileProject()">Compile C++</button>
     <button id="runButton" onclick="runProject()">Run C++</button>
+    <button class="secondary" onclick="loadGameExample()">Load Game Example</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
   <section class="run-panel">
@@ -358,7 +359,7 @@ button:disabled { opacity: .55; cursor: wait; }
       <span>stdin · optional</span>
     </div>
     <textarea id="stdinInput" maxlength="5000" placeholder="Type input for your program here (used by std::cin)..."></textarea>
-    <p class="run-note">Run sends main.cpp and this input to Judge0 for sandboxed execution. Don't include passwords or private information.</p>
+    <p class="run-note">Run packages main.cpp plus your .cpp/.h/.hpp files for sandboxed execution. Standard C++ headers are available; third-party libraries are not preinstalled. Don't include private information.</p>
   </section>
   <div class="console" id="console">Jakehook workspace initialized.</div>
 </main>
@@ -368,6 +369,7 @@ button:disabled { opacity: .55; cursor: wait; }
 import {EditorView, basicSetup} from "https://esm.sh/codemirror";
 import {cpp} from "https://esm.sh/@codemirror/lang-cpp";
 import {oneDark} from "https://esm.sh/@codemirror/theme-one-dark";
+import JSZip from "https://esm.sh/jszip@3.10.1";
 
 let files = {
   "main.cpp": `#include <iostream>
@@ -464,6 +466,21 @@ window.clearConsole = function() {
   output("Console cleared.");
 };
 
+window.loadGameExample = function() {
+  if (!confirm("Load the sample multi-file console game? This replaces the current workspace files.")) return;
+  files = {
+    "main.cpp": "#include <iostream>\n#include \"player.h\"\n\nint main() {\n    Player hero(\"Explorer\", 100);\n    std::cout << \"=== JAKEHOOK MINI ADVENTURE ===\\n\";\n    std::cout << \"Welcome, \" << hero.name() << \"!\\n\";\n    std::cout << \"Starting health: \" << hero.health() << \"\\n\";\n    hero.takeDamage(25);\n    std::cout << \"After a practice encounter: \" << hero.health() << \" health\\n\";\n    return 0;\n}",
+    "player.h": "#ifndef PLAYER_H\n#define PLAYER_H\n\n#include <string>\n\nclass Player {\npublic:\n    Player(const std::string& name, int health);\n    const std::string& name() const;\n    int health() const;\n    void takeDamage(int amount);\n\nprivate:\n    std::string name_;\n    int health_;\n};\n\n#endif\n",
+    "player.cpp": "#include \"player.h\"\n#include <algorithm>\n\nPlayer::Player(const std::string& name, int health)\n    : name_(name), health_(std::max(0, health)) {}\n\nconst std::string& Player::name() const {\n    return name_;\n}\n\nint Player::health() const {\n    return health_;\n}\n\nvoid Player::takeDamage(int amount) {\n    health_ = std::max(0, health_ - std::max(0, amount));\n}\n"
+  };
+  currentFile = "main.cpp";
+  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[currentFile]}});
+  document.getElementById("fileName").textContent = currentFile;
+  renderFiles();
+  saveFiles();
+  output("Loaded the multi-file C++ game example. Open Explorer to view player.h and player.cpp, then tap Run C++.");
+};
+
 window.runProject = async function() {
   const button = document.getElementById("runButton");
   const originalText = button.textContent;
@@ -471,13 +488,19 @@ window.runProject = async function() {
 
   const source = files["main.cpp"] || "";
   const stdin = document.getElementById("stdinInput").value;
+  const projectFiles = Object.entries(files).filter(([name]) => name !== "main.cpp");
 
   if (!source.trim()) {
     output("Add your C++ program to main.cpp before running it.");
     return;
   }
-  if (source.length > 25000) {
-    output("This prototype accepts up to 25,000 characters in main.cpp.");
+  const totalCharacters = Object.values(files).reduce((total, value) => total + value.length, 0);
+  if (totalCharacters > 60000) {
+    output("This prototype accepts up to 60,000 characters across the project.");
+    return;
+  }
+  if (Object.keys(files).some(name => !/^[a-zA-Z0-9_-]+\\.(cpp|h|hpp)$/.test(name))) {
+    output("Project files must use simple .cpp, .h, or .hpp filenames.");
     return;
   }
 
@@ -499,13 +522,28 @@ window.runProject = async function() {
       languages.find(item => /^C\+\+/i.test(item.name || ""));
     if (!language) throw new Error("Judge0 did not return a C++ compiler.");
 
-    output("Submitting to the isolated runner...");
+    output("Packaging " + (projectFiles.length + 1) + " project file(s) for the isolated runner...");
+    let additionalFiles;
+    if (projectFiles.length) {
+      const zip = new JSZip();
+      for (const [name, content] of projectFiles) zip.file(name, content);
+      const archive = await zip.generateAsync({type: "uint8array", compression: "DEFLATE"});
+      let binary = "";
+      const chunkSize = 0x8000;
+      for (let i = 0; i < archive.length; i += chunkSize) {
+        binary += String.fromCharCode(...archive.subarray(i, i + chunkSize));
+      }
+      additionalFiles = btoa(binary);
+    }
+
+    output("Submitting the complete project to the isolated runner...");
     const submitResponse = await fetch(base + "/submissions?base64_encoded=false&wait=false", {
       method: "POST",
       headers: {"Content-Type": "application/json", "Accept": "application/json"},
       body: JSON.stringify({
         source_code: source,
         language_id: language.id,
+        ...(additionalFiles ? {additional_files: additionalFiles} : {}),
         stdin: stdin,
         cpu_time_limit: 2,
         cpu_extra_time: 1,
