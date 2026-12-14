@@ -249,6 +249,45 @@ main {
   margin-top: 15px;
 }
 
+.run-panel {
+  margin-top: 16px;
+  padding: 12px;
+  background: #080808;
+  border: 1px solid #292929;
+  border-radius: 7px;
+}
+.run-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #aaa;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.run-panel-head span { color: #666; letter-spacing: 0; }
+#stdinInput {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  margin-top: 10px;
+  padding: 10px;
+  resize: vertical;
+  background: #030303;
+  color: #eee;
+  border: 1px solid #292929;
+  border-radius: 5px;
+  font: 12px monospace;
+}
+#stdinInput:focus { outline: 1px solid #a8323d; }
+.run-note {
+  margin: 8px 0 0;
+  color: #777;
+  font-size: 10px;
+  line-height: 1.5;
+}
+button:disabled { opacity: .55; cursor: wait; }
+
 .console {
   background: #080808;
   border: 1px solid #292929;
@@ -310,8 +349,17 @@ main {
   <div class="actions">
     <button onclick="saveFiles()">Save Project</button>
     <button id="compileButton" onclick="compileProject()">Compile C++</button>
+    <button id="runButton" onclick="runProject()">Run C++</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
+  <section class="run-panel">
+    <div class="run-panel-head">
+      <strong>PROGRAM INPUT</strong>
+      <span>stdin · optional</span>
+    </div>
+    <textarea id="stdinInput" maxlength="5000" placeholder="Type input for your program here (used by std::cin)..."></textarea>
+    <p class="run-note">Run sends main.cpp and this input to Judge0 for sandboxed execution. Don't include passwords or private information.</p>
+  </section>
   <div class="console" id="console">Jakehook workspace initialized.</div>
 </main>
 </div>
@@ -414,6 +462,103 @@ window.saveFiles = function() {
 
 window.clearConsole = function() {
   output("Console cleared.");
+};
+
+window.runProject = async function() {
+  const button = document.getElementById("runButton");
+  const originalText = button.textContent;
+  files[currentFile] = editor.state.doc.toString();
+
+  const source = files["main.cpp"] || "";
+  const stdin = document.getElementById("stdinInput").value;
+
+  if (!source.trim()) {
+    output("Add your C++ program to main.cpp before running it.");
+    return;
+  }
+  if (source.length > 25000) {
+    output("This prototype accepts up to 25,000 characters in main.cpp.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Running...";
+  output("Preparing a sandboxed C++ run...");
+
+  try {
+    const base = "https://ce.judge0.com";
+    const languageResponse = await fetch(base + "/languages", {
+      headers: {"Accept": "application/json"}
+    });
+    if (!languageResponse.ok) {
+      throw new Error("Could not load C++ language options (" + languageResponse.status + ").");
+    }
+
+    const languages = await languageResponse.json();
+    const language = languages.find(item => /^C\+\+\s*\(GCC/i.test(item.name || "")) ||
+      languages.find(item => /^C\+\+/i.test(item.name || ""));
+    if (!language) throw new Error("Judge0 did not return a C++ compiler.");
+
+    output("Submitting to the isolated runner...");
+    const submitResponse = await fetch(base + "/submissions?base64_encoded=false&wait=false", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "Accept": "application/json"},
+      body: JSON.stringify({
+        source_code: source,
+        language_id: language.id,
+        stdin: stdin,
+        cpu_time_limit: 2,
+        cpu_extra_time: 1,
+        wall_time_limit: 5,
+        memory_limit: 128000,
+        enable_network: false
+      })
+    });
+    if (!submitResponse.ok) {
+      const detail = await submitResponse.text();
+      throw new Error("Runner rejected the request (" + submitResponse.status + "). " + detail.slice(0, 300));
+    }
+
+    const submission = await submitResponse.json();
+    if (!submission.token) throw new Error("The runner did not return a submission token.");
+
+    let result = null;
+    for (let attempt = 0; attempt < 25; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 800));
+      const statusResponse = await fetch(base + "/submissions/" + encodeURIComponent(submission.token) +
+        "?base64_encoded=false&fields=stdout,stderr,compile_output,message,status,time,memory", {
+          headers: {"Accept": "application/json"}
+        });
+      if (!statusResponse.ok) {
+        throw new Error("Could not retrieve run results (" + statusResponse.status + ").");
+      }
+      result = await statusResponse.json();
+      if (result.status && result.status.id > 2) break;
+    }
+
+    if (!result || !result.status || result.status.id <= 2) {
+      output("The run is taking longer than expected. Try again in a moment.");
+      return;
+    }
+
+    const sections = ["Status: " + (result.status.description || "Finished")];
+    if (result.compile_output) sections.push("COMPILER OUTPUT:\n" + result.compile_output);
+    if (result.stdout) sections.push("PROGRAM OUTPUT:\n" + result.stdout);
+    if (result.stderr) sections.push("ERROR OUTPUT:\n" + result.stderr);
+    if (result.message) sections.push("MESSAGE:\n" + result.message);
+    if (!result.stdout && !result.stderr && !result.compile_output && !result.message) {
+      sections.push("Program finished without printing output.");
+    }
+    if (result.time) sections.push("Time: " + result.time + " s");
+    if (result.memory) sections.push("Memory: " + result.memory + " KB");
+    output(sections.join("\n\n"));
+  } catch (error) {
+    output("Could not run C++: " + error.message +
+      "\nCheck your connection. This prototype uses Judge0's public testing service, which may be busy or unavailable.");
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
 };
 
 window.compileProject = async function() {
