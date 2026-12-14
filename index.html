@@ -499,7 +499,7 @@ window.runProject = async function() {
     output("This prototype accepts up to 60,000 characters across the project.");
     return;
   }
-  if (Object.keys(files).some(name => !/^[a-zA-Z0-9_-]+\\.(cpp|h|hpp)$/.test(name))) {
+  if (Object.keys(files).some(name => !/^[a-zA-Z0-9_-]+\.(cpp|h|hpp)$/.test(name))) {
     output("Project files must use simple .cpp, .h, or .hpp filenames.");
     return;
   }
