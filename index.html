@@ -774,20 +774,20 @@ window.runProject = async function() {
 
     output("Preparing " + (projectFiles.length + 1) + " project file(s) for compilation...");
     const projectMap = Object.fromEntries(projectFiles);
-    // This runner accepts one translation unit. Build separators with an
-    // actual newline character to avoid escaped "\\n" reaching the compiler.
+    // Build separators from a real newline character so literal \n text
+    // can never accidentally be sent to the C++ compiler.
     const NL = String.fromCharCode(10);
     const stripLocalIncludes = content => content.replace(
-      new RegExp("^[ \\t]*#[ \\t]*include[ \\t]*\\\"[^\\\"]+\\\"[^\\r\\n]*(?:\\r?\\n|$)", "gm"),
+      /^[ \t]*#[ \t]*include[ \t]*"[^"]+"[^\r\n]*(?:\r?\n|$)/gm,
       ""
     );
     const headerSources = Object.entries(projectMap)
-      .filter(([name]) => /\\.(h|hpp)$/i.test(name))
+      .filter(([name]) => /\.(h|hpp)$/i.test(name))
       .map(([name, content]) => NL + NL + "// ---- " + name + " ----" + NL + stripLocalIncludes(content))
       .join("");
     const mainSource = stripLocalIncludes(source);
     const extraSources = Object.entries(projectMap)
-      .filter(([name]) => /\\.cpp$/i.test(name))
+      .filter(([name]) => /\.cpp$/i.test(name))
       .map(([name, content]) => NL + NL + "// ---- " + name + " ----" + NL + stripLocalIncludes(content))
       .join("");
     const combinedSource = headerSources + NL + NL + "// ---- main.cpp ----" + NL + mainSource + extraSources;
