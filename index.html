@@ -358,6 +358,51 @@ button:disabled { opacity: .55; cursor: wait; }
   cursor: pointer;
 }
 #guiCanvas .gui-status { color: #ff6974; font-size: 11px; margin-top: 12px; }
+#guiCanvas { --gui-accent: #d93643; }
+#guiCanvas .gui-panel {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #343434;
+  border-radius: 7px;
+  background: #171717;
+}
+#guiCanvas .gui-panel-title {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .8px;
+  margin-bottom: 10px;
+}
+#guiCanvas .gui-button {
+  border-color: var(--gui-accent);
+  background: var(--gui-accent);
+}
+#guiCanvas .gui-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 11px 12px;
+  border: 1px solid #444;
+  border-radius: 5px;
+  background: #090909;
+  color: #fff;
+  font: inherit;
+}
+#guiCanvas .gui-input:focus { outline: 1px solid var(--gui-accent); }
+#guiCanvas .gui-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 12px 0;
+  color: #ddd;
+  font-size: 12px;
+}
+#guiCanvas .gui-slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--gui-accent); }
+#guiCanvas .gui-slider output { color: var(--gui-accent); font-weight: 700; }
+#guiCanvas .gui-separator { border: 0; border-top: 1px solid #383838; margin: 12px 0; }
+
 #guiCanvas .gui-empty { color: #777; font-size: 12px; line-height: 1.6; }
 
 @media(max-width:600px) {
@@ -466,48 +511,103 @@ function output(message) {
 function renderGuiPreview(stdout) {
   const canvas = document.getElementById("guiCanvas");
   const commands = String(stdout || "").split(/\r?\n/)
+    .map(line => line.trim())
     .filter(line => line.startsWith("JH_GUI|"));
   canvas.replaceChildren();
   if (!commands.length) {
     const empty = document.createElement("div");
     empty.className = "gui-empty";
-    empty.textContent = "No JH GUI commands found. Use the GUI example or print commands beginning with JH_GUI| from your C++ program.";
+    empty.textContent = "No JH GUI commands found. Load the GUI example or print commands beginning with JH_GUI|.";
     canvas.appendChild(empty);
     return;
   }
+
   let status = null;
+  let accent = "#d93643";
+  const panelStack = [canvas];
+  const add = element => panelStack[panelStack.length - 1].appendChild(element);
+  const setStatus = message => { if (status) status.textContent = message; };
+
   commands.forEach(line => {
     const parts = line.split("|");
     const type = (parts[1] || "").toLowerCase();
     const value = parts.slice(2).join("|");
-    if (type === "title" || type === "text") {
+
+    if (type === "accent") {
+      if (/^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+        accent = value.trim();
+        canvas.style.setProperty("--gui-accent", accent);
+      }
+    } else if (type === "panel") {
+      const panel = document.createElement("section");
+      panel.className = "gui-panel";
+      if (value) {
+        const heading = document.createElement("div");
+        heading.className = "gui-panel-title";
+        heading.textContent = value;
+        panel.appendChild(heading);
+      }
+      add(panel);
+      panelStack.push(panel);
+    } else if (type === "endpanel") {
+      if (panelStack.length > 1) panelStack.pop();
+    } else if (type === "title" || type === "text") {
       const element = document.createElement(type === "title" ? "div" : "p");
       element.className = type === "title" ? "gui-title" : "gui-text";
       element.textContent = value;
-      canvas.appendChild(element);
+      add(element);
     } else if (type === "button") {
       const button = document.createElement("button");
       button.className = "gui-button";
       button.type = "button";
       button.textContent = value || "Button";
-      button.addEventListener("click", () => {
-        if (status) status.textContent = "Preview interaction: " + button.textContent + " clicked. (This is a visual preview, not a C++ callback.)";
+      button.style.setProperty("--gui-accent", accent);
+      button.addEventListener("click", () => setStatus("Preview: " + button.textContent + " clicked. This does not call back into C++."));
+      add(button);
+    } else if (type === "input") {
+      const input = document.createElement("input");
+      input.className = "gui-input";
+      input.type = "text";
+      input.maxLength = 120;
+      input.placeholder = value || "Enter text...";
+      input.setAttribute("aria-label", value || "Text input");
+      input.addEventListener("input", () => setStatus("Input preview: " + input.value.length + " character(s)."));
+      add(input);
+    } else if (type === "slider") {
+      const labelText = parts[2] || "Value";
+      const min = Number(parts[3]);
+      const max = Number(parts[4]);
+      const initial = Number(parts[5]);
+      if (![min, max, initial].every(Number.isFinite) || max <= min) return;
+      const wrap = document.createElement("label");
+      wrap.className = "gui-slider";
+      const caption = document.createElement("span");
+      const range = document.createElement("input");
+      const valueLabel = document.createElement("output");
+      range.type = "range";
+      range.min = String(min);
+      range.max = String(max);
+      range.value = String(Math.min(max, Math.max(min, initial)));
+      caption.textContent = labelText;
+      valueLabel.textContent = range.value;
+      range.addEventListener("input", () => {
+        valueLabel.textContent = range.value;
+        setStatus(labelText + ": " + range.value);
       });
-      canvas.appendChild(button);
+      wrap.append(caption, range, valueLabel);
+      add(wrap);
     } else if (type === "separator") {
-      const lineElement = document.createElement("hr");
-      lineElement.style.border = "0";
-      lineElement.style.borderTop = "1px solid #383838";
-      lineElement.style.margin = "12px 0";
-      canvas.appendChild(lineElement);
+      const rule = document.createElement("hr");
+      rule.className = "gui-separator";
+      add(rule);
     }
   });
+
   status = document.createElement("div");
   status.className = "gui-status";
-  status.textContent = "Preview rendered from your C++ program output.";
+  status.textContent = "Interactive visual preview rendered. Controls are preview-only.";
   canvas.appendChild(status);
 }
-
 window.loadGuiExample = function() {
   const example = [
     "#include <iostream>",
