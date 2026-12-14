@@ -369,7 +369,6 @@ button:disabled { opacity: .55; cursor: wait; }
 import {EditorView, basicSetup} from "https://esm.sh/codemirror";
 import {cpp} from "https://esm.sh/@codemirror/lang-cpp";
 import {oneDark} from "https://esm.sh/@codemirror/theme-one-dark";
-import JSZip from "https://esm.sh/jszip@3.10.1";
 
 let files = {
   "main.cpp": `#include <iostream>
@@ -522,28 +521,35 @@ window.runProject = async function() {
       languages.find(item => /^C\+\+/i.test(item.name || ""));
     if (!language) throw new Error("Judge0 did not return a C++ compiler.");
 
-    output("Packaging " + (projectFiles.length + 1) + " project file(s) for the isolated runner...");
-    let additionalFiles;
-    if (projectFiles.length) {
-      const zip = new JSZip();
-      for (const [name, content] of projectFiles) zip.file(name, content);
-      const archive = await zip.generateAsync({type: "uint8array", compression: "DEFLATE"});
-      let binary = "";
-      const chunkSize = 0x8000;
-      for (let i = 0; i < archive.length; i += chunkSize) {
-        binary += String.fromCharCode(...archive.subarray(i, i + chunkSize));
-      }
-      additionalFiles = btoa(binary);
+    output("Preparing " + (projectFiles.length + 1) + " project file(s) for compilation...");
+    const projectMap = Object.fromEntries(projectFiles);
+    const headerNames = Object.keys(projectMap).filter(name => name.endsWith(".h") || name.endsWith(".hpp"));
+    let combinedSource = source;
+    const expanded = new Set();
+    for (let pass = 0; pass < 10; pass++) {
+      let changed = false;
+      combinedSource = combinedSource.replace(/^\\s*#\\s*include\\s*"([^"]+)"[^\\n]*$/gm, (line, name) => {
+        if (projectMap[name] === undefined) return line;
+        changed = true;
+        if (expanded.has(name)) return "";
+        expanded.add(name);
+        return projectMap[name];
+      });
+      if (!changed) break;
     }
-
+    const extraSources = Object.entries(projectMap).filter(([name]) => name.endsWith(".cpp")).map(([name, content]) => {
+      const cleaned = content.replace(/^\\s*#\\s*include\\s*"[^"]+"[^\\n]*$/gm, "");
+      return "\\n\\n// ---- " + name + " ----\\n" + cleaned;
+    }).join("");
+    combinedSource += extraSources;
+    if (combinedSource.length > 60000) { output("Combined project exceeds the 60,000 character limit."); return; }
     output("Submitting the complete project to the isolated runner...");
     const submitResponse = await fetch(base + "/submissions?base64_encoded=false&wait=false", {
       method: "POST",
       headers: {"Content-Type": "application/json", "Accept": "application/json"},
       body: JSON.stringify({
-        source_code: source,
+        source_code: combinedSource,
         language_id: language.id,
-        ...(additionalFiles ? {additional_files: additionalFiles} : {}),
         stdin: stdin,
         cpu_time_limit: 2,
         cpu_extra_time: 1,
