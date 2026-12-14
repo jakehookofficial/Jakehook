@@ -375,10 +375,20 @@ window.compileProject = async function() {
 
     if (!response.ok) throw new Error("Compilation request failed (" + response.status + ").");
     const result = await response.json();
-    const diagnostics = (result.stderr || "").trim();
-    const assembly = Array.isArray(result.asm)
-      ? result.asm.map(line => typeof line === "string" ? line : (line.text || "")).join("\n")
-      : "";
+    const stderrValue = result.stderr ?? "";
+    const diagnostics = typeof stderrValue === "string"
+      ? stderrValue.trim()
+      : Array.isArray(stderrValue)
+        ? stderrValue.map(item => typeof item === "string" ? item : JSON.stringify(item)).join("\n").trim()
+        : typeof stderrValue === "object"
+          ? JSON.stringify(stderrValue, null, 2)
+          : String(stderrValue);
+    const assemblyValue = result.asm ?? [];
+    const assembly = Array.isArray(assemblyValue)
+      ? assemblyValue.map(line => typeof line === "string" ? line : (line && line.text ? line.text : JSON.stringify(line))).join("\n")
+      : typeof assemblyValue === "string"
+        ? assemblyValue
+        : "";
 
     if (diagnostics) {
       output("Compiler diagnostics:\n" + diagnostics + (assembly ? "\n\nGenerated assembly:\n" + assembly : ""));
