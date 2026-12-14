@@ -528,7 +528,7 @@ window.runProject = async function() {
     const expanded = new Set();
     for (let pass = 0; pass < 10; pass++) {
       let changed = false;
-      combinedSource = combinedSource.replace(/^\\s*#\\s*include\\s*"([^"]+)"[^\\n]*$/gm, (line, name) => {
+      combinedSource = combinedSource.replace(/^\s*#\s*include\s*"([^"]+)"[^\n]*$/gm, (line, name) => {
         if (projectMap[name] === undefined) return line;
         changed = true;
         if (expanded.has(name)) return "";
@@ -538,8 +538,8 @@ window.runProject = async function() {
       if (!changed) break;
     }
     const extraSources = Object.entries(projectMap).filter(([name]) => name.endsWith(".cpp")).map(([name, content]) => {
-      const cleaned = content.replace(/^\\s*#\\s*include\\s*"[^"]+"[^\\n]*$/gm, "");
-      return "\\n\\n// ---- " + name + " ----\\n" + cleaned;
+      const cleaned = content.replace(/^\s*#\s*include\s*"[^"]+"[^\n]*$/gm, "");
+      return "\n\n// ---- " + name + " ----\n" + cleaned;
     }).join("");
     combinedSource += extraSources;
     if (combinedSource.length > 60000) { output("Combined project exceeds the 60,000 character limit."); return; }
