@@ -108,12 +108,49 @@ header {
   min-height: calc(100vh - 60px);
 }
 
+.menu-button {
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #151515;
+  border: 1px solid #333;
+  border-radius: 6px;
+  color: #eee;
+  font-size: 21px;
+  line-height: 1;
+}
+.menu-button:active { background: #292929; }
+
 .sidebar {
-  width: 190px;
-  flex-shrink: 0;
-  background: rgba(6,6,6,.94);
-  border-right: 1px solid #202020;
+  position: fixed;
+  z-index: 5;
+  top: 60px;
+  bottom: 0;
+  left: 0;
+  width: min(290px, 82vw);
+  overflow-y: auto;
+  background: rgba(7,7,7,.98);
+  border-right: 1px solid #292929;
   padding: 15px 10px;
+  transform: translateX(-105%);
+  transition: transform .25s ease;
+  box-shadow: 18px 0 45px rgba(0,0,0,.45);
+}
+body.explorer-open .sidebar { transform: translateX(0); }
+.explorer-backdrop {
+  position: fixed;
+  z-index: 4;
+  inset: 60px 0 0;
+  background: rgba(0,0,0,.58);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .25s ease, visibility .25s ease;
+}
+body.explorer-open .explorer-backdrop {
+  opacity: 1;
+  visibility: visible;
 }
 
 .section-title {
@@ -224,9 +261,10 @@ main {
 }
 
 @media(max-width:600px) {
-  .sidebar { width: 125px; }
-  main { padding: 10px; }
-  .file { font-size: 11px; }
+  main { padding: 12px; }
+  main h2 { margin-top: 12px; }
+  .file { font-size: 12px; }
+  header { gap: 11px; padding: 0 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -243,12 +281,14 @@ main {
 </div>
 
 <header>
+  <button class="menu-button" id="menuButton" type="button" aria-label="Open Explorer" aria-expanded="false" onclick="toggleExplorer()">☰</button>
   <div class="logo">JAKE<span>HOOK</span></div>
   <span style="color:#777;font-size:10px">C++ EDITION</span>
 </header>
 
 <div class="layout">
-<aside class="sidebar">
+<div class="explorer-backdrop" id="explorerBackdrop" onclick="closeExplorer()"></div>
+<aside class="sidebar" id="sidebar">
   <div class="section-title">EXPLORER</div>
   <div id="fileList"></div>
   <div class="file-actions">
@@ -297,6 +337,22 @@ function output(message) {
   document.getElementById("console").textContent = message;
 }
 
+window.toggleExplorer = function() {
+  const open = document.body.classList.toggle("explorer-open");
+  const button = document.getElementById("menuButton");
+  button.setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-label", open ? "Close Explorer" : "Open Explorer");
+  button.textContent = open ? "×" : "☰";
+};
+
+window.closeExplorer = function() {
+  document.body.classList.remove("explorer-open");
+  const button = document.getElementById("menuButton");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", "Open Explorer");
+  button.textContent = "☰";
+};
+
 function renderFiles() {
   const list = document.getElementById("fileList");
   list.innerHTML = "";
@@ -316,6 +372,7 @@ function switchFile(name) {
   editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[name]}});
   document.getElementById("fileName").textContent = name;
   renderFiles();
+  closeExplorer();
   output("Opened " + name);
 }
 
