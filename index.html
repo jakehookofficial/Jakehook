@@ -613,12 +613,19 @@ window.loadGuiExample = function() {
     "#include <iostream>",
     "",
     "int main() {",
+    "    std::cout << \"JH_GUI|accent|#e33b4a\\n\";",
     "    std::cout << \"JH_GUI|title|JAKEHOOK CONTROL PANEL\\n\";",
-    "    std::cout << \"JH_GUI|text|Welcome to your first C++ interface preview.\\n\";",
-    "    std::cout << \"JH_GUI|separator|\\n\";",
-    "    std::cout << \"JH_GUI|text|Choose an option below:\\n\";",
+    "    std::cout << \"JH_GUI|text|A richer interface preview built from C++ output.\\n\";",
+    "    std::cout << \"JH_GUI|panel|PLAYER SETTINGS\\n\";",
+    "    std::cout << \"JH_GUI|text|Display name\\n\";",
+    "    std::cout << \"JH_GUI|input|Enter your display name...\\n\";",
+    "    std::cout << \"JH_GUI|slider|Volume|0|100|65\\n\";",
+    "    std::cout << \"JH_GUI|button|Apply Settings\\n\";",
+    "    std::cout << \"JH_GUI|endpanel|\\n\";",
+    "    std::cout << \"JH_GUI|panel|QUICK ACTIONS\\n\";",
     "    std::cout << \"JH_GUI|button|Start Project\\n\";",
-    "    std::cout << \"JH_GUI|button|Settings\\n\";",
+    "    std::cout << \"JH_GUI|button|Open Settings\\n\";",
+    "    std::cout << \"JH_GUI|endpanel|\\n\";",
     "    return 0;",
     "}"
   ].join("\n");
@@ -628,7 +635,7 @@ window.loadGuiExample = function() {
   document.getElementById("fileName").textContent = currentFile;
   renderFiles();
   saveFiles();
-  output("Loaded the C++ GUI preview example. Tap Run C++ to render it below.");
+  output("Loaded the expanded GUI preview example. Tap Run C++ to render the panels and controls.");
 };
 
 window.toggleExplorer = function() {
