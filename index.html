@@ -173,6 +173,23 @@ body.explorer-open .explorer-backdrop {
   background: #211013;
   color: #ff5965;
 }
+.folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px;
+  color: #d0d0d0;
+  font-size: 12px;
+  border-radius: 5px;
+}
+.folder-row button {
+  padding: 4px 6px;
+  font-size: 9px;
+  background: #191919;
+  border: 1px solid #383838;
+}
+.file.nested { margin-left: 13px; }
 
 .file-actions {
   display: flex;
@@ -332,6 +349,10 @@ button:disabled { opacity: .55; cursor: wait; }
   <div id="fileList"></div>
   <div class="file-actions">
     <button class="small" onclick="newFile()">+ FILE</button>
+    <button class="small secondary" onclick="newFolder()">+ FOLDER</button>
+  </div>
+  <div class="file-actions">
+    <button class="small secondary" onclick="renameFile()">RENAME</button>
     <button class="small secondary" onclick="deleteFile()">DELETE</button>
   </div>
   <div class="section-title">WORKSPACE</div>
@@ -402,16 +423,47 @@ window.closeExplorer = function() {
   button.textContent = "☰";
 };
 
+function allFolders() {
+  const found = new Set();
+  Object.keys(files).forEach(path => {
+    const parts = path.split("/");
+    for (let i = 1; i < parts.length; i++) found.add(parts.slice(0, i).join("/"));
+  });
+  (window.jakehookFolders || []).forEach(path => found.add(path));
+  return [...found].sort();
+}
+
 function renderFiles() {
   const list = document.getElementById("fileList");
   list.innerHTML = "";
-  Object.keys(files).forEach(name => {
+  const folders = allFolders();
+  folders.forEach(folder => {
+    const row = document.createElement("div");
+    row.className = "folder-row";
+    const label = document.createElement("span");
+    label.textContent = "📁 " + folder;
+    row.appendChild(label);
+    const rename = document.createElement("button");
+    rename.textContent = "RENAME";
+    rename.onclick = () => renameFolder(folder);
+    row.appendChild(rename);
+    list.appendChild(row);
+  });
+  Object.keys(files).sort().forEach(path => {
     const item = document.createElement("div");
-    item.className = "file" + (name === currentFile ? " active" : "");
-    item.textContent = "📄 " + name;
-    item.onclick = () => switchFile(name);
+    item.className = "file" + (path === currentFile ? " active" : "") +
+      (path.includes("/") ? " nested" : "");
+    item.textContent = "📄 " + path;
+    item.onclick = () => switchFile(path);
     list.appendChild(item);
   });
+}
+
+function validProjectPath(path, isFolder = false) {
+  const value = isFolder ? path : path;
+  const parts = value.split("/");
+  return parts.length > 0 && parts.every(part => /^[a-zA-Z0-9_-]+$/.test(part)) &&
+    (isFolder || /\.(cpp|h|hpp)$/i.test(parts[parts.length - 1]));
 }
 
 function switchFile(name) {
@@ -426,13 +478,13 @@ function switchFile(name) {
 }
 
 window.newFile = function() {
-  const name = prompt("Enter a file name (example: player.cpp)");
+  const name = prompt("Enter a file path (example: src/player.cpp)");
   if (!name) return;
-  if (!/^[a-zA-Z0-9_-]+\.(cpp|h|hpp)$/.test(name)) {
-    output("Use a .cpp, .h, or .hpp filename.");
+  if (!validProjectPath(name)) {
+    output("Use .cpp, .h, or .hpp and simple folder/file names.");
     return;
   }
-  if (files[name]) {
+  if (files[name] !== undefined) {
     output("That file already exists.");
     return;
   }
@@ -440,6 +492,73 @@ window.newFile = function() {
   switchFile(name);
   output("Created " + name);
 };
+
+window.newFolder = function() {
+  const name = prompt("Enter a folder name (example: src or src/game)");
+  if (!name) return;
+  if (!validProjectPath(name, true) || /\.(cpp|h|hpp)$/i.test(name)) {
+    output("Use folder names with letters, numbers, underscores, or hyphens.");
+    return;
+  }
+  if (allFolders().includes(name)) {
+    output("That folder already exists.");
+    return;
+  }
+  window.jakehookFolders = [...(window.jakehookFolders || []), name];
+  localStorage.setItem("jakehook_folders", JSON.stringify(window.jakehookFolders));
+  renderFiles();
+  output("Created folder " + name + ". Add files using paths such as " + name + "/main.cpp.");
+};
+
+window.renameFile = function() {
+  if (currentFile === "main.cpp") {
+    output("Keep main.cpp as the project entry file.");
+    return;
+  }
+  const next = prompt("Rename file path:", currentFile);
+  if (!next || next === currentFile) return;
+  if (!validProjectPath(next) || files[next] !== undefined) {
+    output("That path is invalid or already exists.");
+    return;
+  }
+  const old = currentFile;
+  files[next] = files[old];
+  delete files[old];
+  for (const key of Object.keys(files)) {
+    files[key] = files[key].replace(/(#\s*include\s*")([^"]+)(")/g, (match, a, include, c) =>
+      include === old.split("/").pop() ? a + next.split("/").pop() + c : match);
+  }
+  currentFile = next;
+  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[next]}});
+  document.getElementById("fileName").textContent = next;
+  renderFiles();
+  saveFiles();
+  output("Renamed file to " + next);
+};
+
+function renameFolder(folder) {
+  const next = prompt("Rename folder:", folder);
+  if (!next || next === folder) return;
+  if (!validProjectPath(next, true) || allFolders().some(item => item === next || item.startsWith(next + "/"))) {
+    output("That folder name is invalid or conflicts with an existing folder.");
+    return;
+  }
+  const updated = {};
+  Object.entries(files).forEach(([path, content]) => {
+    updated[path === folder || path.startsWith(folder + "/")
+      ? next + path.slice(folder.length) : path] = content;
+  });
+  files = updated;
+  window.jakehookFolders = (window.jakehookFolders || []).map(path =>
+    path === folder || path.startsWith(folder + "/") ? next + path.slice(folder.length) : path);
+  localStorage.setItem("jakehook_folders", JSON.stringify(window.jakehookFolders));
+  if (currentFile === folder || currentFile.startsWith(folder + "/")) currentFile = next + currentFile.slice(folder.length);
+  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[currentFile]}});
+  document.getElementById("fileName").textContent = currentFile;
+  renderFiles();
+  saveFiles();
+  output("Renamed folder to " + next);
+}
 
 window.deleteFile = function() {
   if (currentFile === "main.cpp") {
@@ -449,15 +568,18 @@ window.deleteFile = function() {
   if (!confirm("Delete " + currentFile + "?")) return;
   delete files[currentFile];
   currentFile = "main.cpp";
-  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[currentFile]}});
+  editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: files[currentFile] || ""}});
   document.getElementById("fileName").textContent = currentFile;
   renderFiles();
+  saveFiles();
   output("File deleted.");
 };
+
 
 window.saveFiles = function() {
   files[currentFile] = editor.state.doc.toString();
   localStorage.setItem("jakehook_project", JSON.stringify(files));
+  localStorage.setItem("jakehook_folders", JSON.stringify(window.jakehookFolders || []));
   output("Project saved successfully.");
 };
 
@@ -498,8 +620,8 @@ window.runProject = async function() {
     output("This prototype accepts up to 60,000 characters across the project.");
     return;
   }
-  if (Object.keys(files).some(name => !/^[a-zA-Z0-9_-]+\.(cpp|h|hpp)$/.test(name))) {
-    output("Project files must use simple .cpp, .h, or .hpp filenames.");
+  if (Object.keys(files).some(name => !validProjectPath(name))) {
+    output("Project files must use valid .cpp, .h, or .hpp paths.");
     return;
   }
 
@@ -523,17 +645,19 @@ window.runProject = async function() {
 
     output("Preparing " + (projectFiles.length + 1) + " project file(s) for compilation...");
     const projectMap = Object.fromEntries(projectFiles);
-    const headerNames = Object.keys(projectMap).filter(name => name.endsWith(".h") || name.endsWith(".hpp"));
     let combinedSource = source;
     const expanded = new Set();
     for (let pass = 0; pass < 10; pass++) {
       let changed = false;
       combinedSource = combinedSource.replace(/^\s*#\s*include\s*"([^"]+)"[^\n]*$/gm, (line, name) => {
-        if (projectMap[name] === undefined) return line;
+        const direct = name;
+        const candidates = [direct, ...Object.keys(projectMap).filter(path => path.endsWith("/" + name))];
+        const match = candidates.find(path => projectMap[path] !== undefined);
+        if (!match) return line;
         changed = true;
-        if (expanded.has(name)) return "";
-        expanded.add(name);
-        return projectMap[name];
+        if (expanded.has(match)) return "";
+        expanded.add(match);
+        return projectMap[match];
       });
       if (!changed) break;
     }
@@ -675,6 +799,11 @@ window.compileProject = async function() {
   }
 };
 
+window.jakehookFolders = [];
+try {
+  const savedFolders = JSON.parse(localStorage.getItem("jakehook_folders") || "[]");
+  if (Array.isArray(savedFolders)) window.jakehookFolders = savedFolders.filter(v => typeof v === "string");
+} catch {}
 const saved = localStorage.getItem("jakehook_project");
 if (saved) {
   try {
