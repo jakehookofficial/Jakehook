@@ -203,6 +203,7 @@ main {
 
   <div class="actions">
     <button onclick="saveFiles()">Save Project</button>
+    <button id="compileButton" onclick="compileProject()">Compile C++</button>
     <button class="secondary" onclick="clearConsole()">Clear Console</button>
   </div>
 
@@ -331,6 +332,69 @@ window.saveFiles = function() {
 
 window.clearConsole = function() {
   output("Console cleared.");
+};
+
+window.compileProject = async function() {
+  const button = document.getElementById("compileButton");
+  const originalText = button.textContent;
+  files[currentFile] = editor.state.doc.toString();
+  if (!files["main.cpp"]) {
+    output("Add your program to main.cpp before compiling.");
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Compiling...";
+  output("Connecting to Compiler Explorer...");
+
+  try {
+    const listResponse = await fetch("https://godbolt.org/api/compilers/c++", {
+      headers: { "Accept": "application/json" }
+    });
+    if (!listResponse.ok) throw new Error("Compiler list request failed (" + listResponse.status + ").");
+    const compilers = await listResponse.json();
+    const compiler = compilers.find(item => item.id && /gcc|g\+\+|clang/i.test(item.name || item.id));
+    if (!compiler) throw new Error("No compatible C++ compiler was returned.");
+
+    output("Compiling with " + (compiler.name || compiler.id) + "...");
+    const response = await fetch("https://godbolt.org/api/compiler/" + encodeURIComponent(compiler.id) + "/compile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        source: files["main.cpp"],
+        options: {
+          userArguments: "-std=c++20 -Wall -Wextra",
+          compilerOptions: { executorRequest: false },
+          filters: { execute: false, binary: false, intel: false, demangle: true, labels: true, directives: false }
+        }
+      })
+    });
+
+    if (!response.ok) throw new Error("Compilation request failed (" + response.status + ").");
+    const result = await response.json();
+    const diagnostics = (result.stderr || "").trim();
+    const assembly = Array.isArray(result.asm)
+      ? result.asm.map(line => typeof line === "string" ? line : (line.text || "")).join("\n")
+      : "";
+
+    if (diagnostics) {
+      output("Compiler diagnostics:\n" + diagnostics + (assembly ? "\n\nGenerated assembly:\n" + assembly : ""));
+    } else if (result.code === 0 || result.asm) {
+      output("Compilation request completed with " + (compiler.name || compiler.id) +
+        (assembly ? ".\n\nGenerated assembly:\n" + assembly : ". No diagnostics returned."));
+    } else {
+      output("Compiler response received.\n" + JSON.stringify(result, null, 2));
+    }
+  } catch (error) {
+    output("Could not compile: " + error.message +
+      "\nCheck your internet connection, then try again. This feature sends main.cpp to Compiler Explorer.");
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
 };
 
 const saved = localStorage.getItem("jakehook_project");
